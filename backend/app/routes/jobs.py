@@ -47,7 +47,9 @@ async def sync_job_status(job_id: int, payload: JobSyncRequest, db: Session = De
     except (GitHubProviderError, ValueError):
         raise HTTPException(status_code=502, detail="Could not verify GitHub workflow run")
 
-    # Never attach a run from another workflow or branch to this job.
+    # Verify workflow, branch, and unique UCR job tag before linking the run.
+    if run.get("display_title") != f"UCR Job #{job.id}":
+        raise HTTPException(status_code=409, detail="Workflow run is not tagged for this job")
     if run["path"] != project.workflow_file or run["head_branch"] != project.default_branch:
         raise HTTPException(status_code=409, detail="Workflow run does not match this project")
 

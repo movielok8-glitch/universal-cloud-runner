@@ -175,3 +175,26 @@ async def list_workflow_artifacts(repo_full_name: str, run_id: int, token: str) 
         } for item in items]
     except (KeyError, TypeError, ValueError) as exc:
         raise GitHubProviderError("GitHub returned an invalid artifact list") from exc
+
+
+async def cancel_workflow_run(repo_full_name: str, run_id: int, token: str) -> None:
+    """Request cancellation of a known workflow run."""
+    if repo_full_name.count("/") != 1 or any(part in repo_full_name for part in ("..", " ", "\\")):
+        raise ValueError("Invalid GitHub repository name")
+    if run_id <= 0:
+        raise ValueError("Invalid GitHub workflow run ID")
+    url = f"{GITHUB_API}/repos/{repo_full_name}/actions/runs/{run_id}/cancel"
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "Authorization": f"Bearer {token}",
+        "X-GitHub-Api-Version": API_VERSION,
+    }
+    try:
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            response = await client.post(url, headers=headers)
+    except httpx.TimeoutException as exc:
+        raise GitHubProviderError("GitHub workflow cancellation timed out") from exc
+    except httpx.HTTPError as exc:
+        raise GitHubProviderError("Could not connect to GitHub API") from exc
+    if response.status_code != 202:
+        raise GitHubProviderError(f"GitHub workflow cancellation failed (HTTP {response.status_code})")

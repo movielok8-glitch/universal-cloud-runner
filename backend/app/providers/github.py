@@ -48,3 +48,40 @@ async def dispatch_workflow(
     if response.status_code != 204:
         # Do not include response body: it may contain sensitive provider details.
         raise GitHubProviderError(f"GitHub workflow dispatch failed (HTTP {response.status_code})")
+
+
+async def fetch_workflow_run(repo_full_name: str, run_id: int, token: str) -> dict:
+    """Fetch one Actions run and return only fields needed for status synchronization."""
+    if repo_full_name.count("/") != 1 or any(part in repo_full_name for part in ("..", " ", "\\")):
+        raise ValueError("Invalid GitHub repository name")
+    if run_id <= 0:
+        raise ValueError("Invalid GitHub workflow run ID")
+
+    url = f"{GITHUB_API}/repos/{repo_full_name}/actions/runs/{run_id}"
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "Authorization": f"Bearer {token}",
+        "X-GitHub-Api-Version": API_VERSION,
+    }
+    try:
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            response = await client.get(url, headers=headers)
+    except httpx.TimeoutException as exc:
+        raise GitHubProviderError("GitHub workflow status request timed out") from exc
+    except httpx.HTTPError as exc:
+        raise GitHubProviderError("Could not connect to GitHub API") from exc
+
+    if response.status_code != 200:
+        raise GitHubProviderError(f"GitHub workflow status request failed (HTTP {response.status_code})")
+    try:
+        data = response.json()
+        return {
+            "id": int(data["id"]),
+            "status": str(data["status"]),
+            "conclusion": data.get("conclusion"),
+            "path": str(data["path"]),
+            "head_branch": str(data["head_branch"]),
+            "html_url": str(data["html_url"]),
+        }
+    except (KeyError, TypeError, ValueError) as exc:
+        raise GitHubProviderError("GitHub returned an invalid workflow run record") from exc

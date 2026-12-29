@@ -127,3 +127,34 @@ class JobActionRouteTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GitHubArtifactDownloadRouteTests(unittest.IsolatedAsyncioTestCase):
+    async def test_download_route_verifies_artifact_before_resolving_url(self):
+        from app.routes import jobs as job_routes
+
+        job = SimpleNamespace(id=9, project_id=3, provider_run_id="456")
+        project = SimpleNamespace(id=3, repo_full_name="owner/repo")
+        db = FakeJobDB(job, project)
+        items = [{"id": 77, "name": "final-video.zip", "expired": False}]
+        with patch.object(job_routes, "get_github_token", return_value="test-token"), \
+             patch.object(job_routes, "list_workflow_artifacts", new=AsyncMock(return_value=items)), \
+             patch.object(job_routes, "get_workflow_artifact_download_url", new=AsyncMock(return_value="https://signed.example/file.zip")) as resolver:
+            result = await job_routes.download_github_artifact(9, 77, db)
+        self.assertEqual(result, {"download_url": "https://signed.example/file.zip", "filename": "final-video.zip"})
+        resolver.assert_awaited_once_with("owner/repo", 77, "test-token")
+
+    async def test_download_route_rejects_artifact_not_in_linked_run(self):
+        from fastapi import HTTPException
+        from app.routes import jobs as job_routes
+
+        job = SimpleNamespace(id=9, project_id=3, provider_run_id="456")
+        project = SimpleNamespace(id=3, repo_full_name="owner/repo")
+        db = FakeJobDB(job, project)
+        with patch.object(job_routes, "get_github_token", return_value="test-token"), \
+             patch.object(job_routes, "list_workflow_artifacts", new=AsyncMock(return_value=[])), \
+             patch.object(job_routes, "get_workflow_artifact_download_url", new=AsyncMock()) as resolver:
+            with self.assertRaises(HTTPException) as caught:
+                await job_routes.download_github_artifact(9, 88, db)
+        self.assertEqual(caught.exception.status_code, 404)
+        resolver.assert_not_awaited()

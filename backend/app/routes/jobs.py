@@ -1,12 +1,14 @@
-from fastapi import APIRouter, Depends, HTTPException
+from datetime import datetime, timedelta, timezone
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Job, Project
+from app.models import Artifact, Job, Project
 from app.providers.github import GitHubProviderError, fetch_workflow_run, find_workflow_runs, list_workflow_artifacts
 from app.schemas import JobResponse, JobSyncRequest, WorkflowArtifactResponse
 from app.security import get_current_user, get_github_token
+from app.services.storage import StorageNotConfigured, delete_object, generate_presigned_url, upload_bytes
 
 router = APIRouter(prefix="/api/jobs", tags=["jobs"], dependencies=[Depends(get_current_user)])
 
@@ -138,3 +140,85 @@ async def list_job_artifacts(job_id: int, db: Session = Depends(get_db)):
     except (GitHubProviderError, ValueError):
         raise HTTPException(status_code=502, detail="Could not retrieve workflow artifacts")
     return items
+
+
+
+@router.post("/{job_id}/artifacts/upload")
+async def upload_job_artifact(job_id: int, file: UploadFile = File(...), db: Session = Depends(get_db)):
+    """Upload a completed output to R2 and register its metadata."""
+    job = db.get(Job, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    project = db.get(Project, job.project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    filename = (file.filename or "output.bin").replace("\\", "/").split("/")[-1]
+    if not filename or filename in {".", ".."}:
+        raise HTTPException(status_code=422, detail="Invalid artifact filename")
+    body = await file.read(250 * 1024 * 1024 + 1)
+    if len(body) > 250 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Artifact exceeds the 250 MiB upload limit")
+    if not body:
+        raise HTTPException(status_code=422, detail="Artifact is empty")
+    run_part = job.provider_run_id or f"job-{job.id}"
+    safe_repo = project.repo_full_name.replace("/", "_")
+    key = f"videos/{safe_repo}/{run_part}/{filename}"
+    try:
+        upload_bytes(key, body, file.content_type or "application/octet-stream")
+    except StorageNotConfigured:
+        raise HTTPException(status_code=503, detail="Cloudflare R2 is not configured")
+    except Exception:
+        raise HTTPException(status_code=502, detail="Could not upload artifact to storage")
+    artifact = Artifact(
+        job_id=job.id,
+        r2_key=key,
+        filename=filename,
+        size_bytes=len(body),
+        expires_at=datetime.now(timezone.utc) + timedelta(days=1),
+    )
+    db.add(artifact)
+    db.commit()
+    db.refresh(artifact)
+    return {"id": artifact.id, "filename": artifact.filename, "size_bytes": artifact.size_bytes, "r2_key": artifact.r2_key}
+
+
+@router.get("/{job_id}/download")
+def download_job_artifact(job_id: int, db: Session = Depends(get_db)):
+    """Return a short-lived (24-hour) R2 download URL for the latest artifact."""
+    job = db.get(Job, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    artifact = db.scalar(
+        select(Artifact).where(Artifact.job_id == job.id, Artifact.r2_key.is_not(None))
+        .order_by(Artifact.id.desc()).limit(1)
+    )
+    if artifact is None:
+        raise HTTPException(status_code=404, detail="No R2 artifact is available for this job")
+    try:
+        url = generate_presigned_url(artifact.r2_key, expires_in=86400)
+    except StorageNotConfigured:
+        raise HTTPException(status_code=503, detail="Cloudflare R2 is not configured")
+    except Exception:
+        raise HTTPException(status_code=502, detail="Could not create artifact download link")
+    return {"filename": artifact.filename, "size_bytes": artifact.size_bytes, "download_url": url, "expires_in_seconds": 86400}
+
+
+@router.delete("/{job_id}/artifacts/{artifact_id}")
+def delete_job_artifact(job_id: int, artifact_id: int, db: Session = Depends(get_db)):
+    """Delete an artifact from R2 and remove its database record."""
+    job = db.get(Job, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    artifact = db.get(Artifact, artifact_id)
+    if artifact is None or artifact.job_id != job.id:
+        raise HTTPException(status_code=404, detail="Artifact not found")
+    if artifact.r2_key:
+        try:
+            delete_object(artifact.r2_key)
+        except StorageNotConfigured:
+            raise HTTPException(status_code=503, detail="Cloudflare R2 is not configured")
+        except Exception:
+            raise HTTPException(status_code=502, detail="Could not delete artifact from storage")
+    db.delete(artifact)
+    db.commit()
+    return {"deleted": True, "artifact_id": artifact_id}

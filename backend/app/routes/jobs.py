@@ -4,8 +4,8 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Job, Project
-from app.providers.github import GitHubProviderError, fetch_workflow_run, find_workflow_runs
-from app.schemas import JobResponse, JobSyncRequest
+from app.providers.github import GitHubProviderError, fetch_workflow_run, find_workflow_runs, list_workflow_artifacts
+from app.schemas import JobResponse, JobSyncRequest, WorkflowArtifactResponse
 from app.security import get_current_user, get_github_token
 
 router = APIRouter(prefix="/api/jobs", tags=["jobs"], dependencies=[Depends(get_current_user)])
@@ -117,3 +117,24 @@ async def discover_job_run(job_id: int, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(job)
     return job
+
+
+@router.get("/{job_id}/artifacts", response_model=list[WorkflowArtifactResponse])
+async def list_job_artifacts(job_id: int, db: Session = Depends(get_db)):
+    """Return GitHub Actions artifacts for the workflow run linked to this job."""
+    job = db.get(Job, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    if not job.provider_run_id:
+        raise HTTPException(status_code=409, detail="Job is not linked to a GitHub workflow run yet")
+    project = db.get(Project, job.project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    token = get_github_token(db)
+    if not token:
+        raise HTTPException(status_code=409, detail="GitHub token is not configured")
+    try:
+        items = await list_workflow_artifacts(project.repo_full_name, int(job.provider_run_id), token)
+    except (GitHubProviderError, ValueError):
+        raise HTTPException(status_code=502, detail="Could not retrieve workflow artifacts")
+    return items

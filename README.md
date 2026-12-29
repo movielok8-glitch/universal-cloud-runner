@@ -164,7 +164,11 @@ To deploy, open the Render dashboard, choose **New → Blueprint**, connect this
 - `DATABASE_URL`: Neon PostgreSQL connection URL (use the direct connection URL).
 - `ADMIN_PASSWORD_HASH`: bcrypt hash of a strong admin password.
 
-The Blueprint generates `JWT_SECRET` and `FERNET_KEY` automatically. Do not put secret values in GitHub files, commit messages, screenshots, or chat. Keep the Neon URL private. The backend listens on Render's `PORT` environment variable and exposes `/health`.
+The Blueprint generates `JWT_SECRET`. You must provide a valid `FERNET_KEY` in Render's secret prompt; it is intentionally not generated as arbitrary text because Fernet requires a specific key format. Generate one in a trusted Python environment with `cryptography` installed:
+```bash
+python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'
+```
+Paste that output directly into Render's `FERNET_KEY` secret field. Do not put secret values in GitHub files, commit messages, screenshots, or chat. Keep the Neon URL private. The backend listens on Render's `PORT` environment variable and exposes `/health`.
 
 For a local bcrypt hash, run this in a trusted Python environment with backend requirements installed:
 ```bash

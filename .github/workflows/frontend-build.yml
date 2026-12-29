@@ -20,4 +20,6 @@ jobs:
         with:
           node-version: 20
       - run: npm install
+      - name: Report dependency advisories
+        run: npm audit --json > audit-report.json || true
       - run: npm run build

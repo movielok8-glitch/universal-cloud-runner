@@ -72,3 +72,75 @@ class WorkflowDiscoveryProviderTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GitHubDispatchAndStatusProviderTests(unittest.IsolatedAsyncioTestCase):
+    def make_response(self, status_code, payload=None):
+        response = MagicMock()
+        response.status_code = status_code
+        response.json.return_value = payload or {}
+        return response
+
+    def make_client_context(self, method, response):
+        client = MagicMock()
+        setattr(client, method, AsyncMock(return_value=response))
+        context = MagicMock()
+        context.__aenter__ = AsyncMock(return_value=client)
+        context.__aexit__ = AsyncMock(return_value=None)
+        return context, client
+
+    async def test_dispatch_accepts_github_204(self):
+        from app.providers.github import dispatch_workflow
+
+        context, client = self.make_client_context("post", self.make_response(204))
+        with patch("app.providers.github.httpx.AsyncClient", return_value=context):
+            result = await dispatch_workflow(
+                "owner/repo", ".github/workflows/ucr.yml", "main",
+                {"ucr_job_id": "42"}, "test-token",
+            )
+        self.assertIsNone(result)
+        client.post.assert_awaited_once()
+        self.assertEqual(client.post.await_args.kwargs["json"]["inputs"]["ucr_job_id"], "42")
+
+    async def test_dispatch_rejects_non_204_response(self):
+        from app.providers.github import dispatch_workflow
+
+        context, _ = self.make_client_context(
+            "post", self.make_response(403, {"message": "private diagnostic"})
+        )
+        with patch("app.providers.github.httpx.AsyncClient", return_value=context):
+            with self.assertRaisesRegex(GitHubProviderError, "HTTP 403"):
+                await dispatch_workflow(
+                    "owner/repo", ".github/workflows/ucr.yml", "main", {}, "test-token"
+                )
+
+    async def test_status_fetch_returns_verified_fields(self):
+        from app.providers.github import fetch_workflow_run
+
+        payload = {
+            "id": 9001,
+            "status": "completed",
+            "conclusion": "success",
+            "path": ".github/workflows/ucr.yml",
+            "head_branch": "main",
+            "html_url": "https://github.com/owner/repo/actions/runs/9001",
+            "display_title": "UCR Job #42",
+            "unneeded_private_field": "must not be returned",
+        }
+        context, _ = self.make_client_context("get", self.make_response(200, payload))
+        with patch("app.providers.github.httpx.AsyncClient", return_value=context):
+            from app.providers.github import fetch_workflow_run
+            result = await fetch_workflow_run("owner/repo", 9001, "test-token")
+        self.assertEqual(result["id"], 9001)
+        self.assertEqual(result["display_title"], "UCR Job #42")
+        self.assertNotIn("unneeded_private_field", result)
+
+    async def test_status_fetch_rejects_invalid_run_record(self):
+        from app.providers.github import fetch_workflow_run
+
+        context, _ = self.make_client_context(
+            "get", self.make_response(200, {"id": 9002, "status": "completed"})
+        )
+        with patch("app.providers.github.httpx.AsyncClient", return_value=context):
+            with self.assertRaisesRegex(GitHubProviderError, "invalid workflow run record"):
+                await fetch_workflow_run("owner/repo", 9002, "test-token")

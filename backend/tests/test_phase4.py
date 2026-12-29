@@ -44,7 +44,7 @@ class JobStatusSyncTests(unittest.TestCase):
         job_id = self.make_job()
         run = {
             "id": 123456,
-            "display_title": "UCR Job #1",
+            "display_title": f"UCR Job #{job_id}",
             "status": "completed",
             "conclusion": "success",
             "path": ".github/workflows/run.yml",
@@ -65,7 +65,7 @@ class JobStatusSyncTests(unittest.TestCase):
         job_id = self.make_job()
         run = {
             "id": 123457,
-            "display_title": "UCR Job #2",
+            "display_title": f"UCR Job #{job_id}",
             "status": "in_progress",
             "conclusion": None,
             "path": ".github/workflows/unrelated.yml",

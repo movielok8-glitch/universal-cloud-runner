@@ -1,0 +1,41 @@
+name: Phase 1 Backend Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend-smoke-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: python -m pip install --upgrade pip && python -m pip install -r requirements.txt
+
+      - name: Run Phase 1 smoke tests
+        working-directory: backend
+        env:
+          DATABASE_URL: sqlite:///./ucr_ci.db
+          JWT_SECRET: 0123456789abcdef0123456789abcdef
+          FERNET_KEY: MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMA==
+          POLL_INTERVAL_SECONDS: "20"
+          ALLOWED_ORIGINS: http://localhost:5173
+        run: |
+          export ADMIN_PASSWORD_HASH="$(python -c 'from passlib.context import CryptContext; print(CryptContext(schemes=["bcrypt"]).hash("phase-one-test-password"))')"
+          python -m unittest discover -s tests -v

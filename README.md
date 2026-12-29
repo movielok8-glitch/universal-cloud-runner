@@ -64,6 +64,23 @@ python -m unittest discover -s tests -v
 
 GitHub Actions provides ephemeral job runners; it does not host a continuously running FastAPI service. A zero-cost hosted dashboard/API architecture still needs to be designed and validated separately. No paid hosting is assumed or provisioned by this repository.
 
+## Database migrations
+
+The backend now includes Alembic migrations. Development mode keeps the convenient SQLAlchemy table creation on startup. In production, set `APP_ENV=production`; the API will not create or alter tables automatically. Apply the versioned schema before starting the API:
+
+```bash
+cd backend
+alembic upgrade head
+```
+
+To inspect the current migration revision:
+
+```bash
+alembic current
+```
+
+Run migrations as a controlled deployment step, using the same `DATABASE_URL` and secret environment as the API. Do not run schema migrations concurrently from multiple application replicas.
+
 ## Container packaging
 
 A non-root Docker image is provided for the FastAPI backend. Build it from the repository root:

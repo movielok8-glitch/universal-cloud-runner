@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Artifact, Job, Project
-from app.providers.github import GitHubProviderError, fetch_workflow_run, find_workflow_runs, list_workflow_artifacts
+from app.providers.github import GitHubProviderError, cancel_workflow_run, dispatch_workflow, fetch_workflow_run, find_workflow_runs, list_workflow_artifacts
 from app.schemas import JobResponse, JobSyncRequest, WorkflowArtifactResponse
 from app.security import get_current_user, get_github_token
 from app.services.storage import StorageNotConfigured, delete_object, generate_presigned_url, object_metadata, upload_bytes
@@ -23,6 +23,9 @@ def _apply_workflow_status(job: Job, run: dict) -> None:
     elif status_value == "completed":
         if run.get("conclusion") == "success":
             job.status, job.stage = "Completed", "workflow_completed"
+            job.error = None
+        elif run.get("conclusion") == "cancelled":
+            job.status, job.stage = "Cancelled", "workflow_cancelled"
             job.error = None
         else:
             job.status, job.stage = "Failed", "workflow_failed"
@@ -116,6 +119,74 @@ async def discover_job_run(job_id: int, db: Session = Depends(get_db)):
     _apply_workflow_status(job, run)
 
     job.provider_run_id = str(run["id"])
+    db.commit()
+    db.refresh(job)
+    return job
+
+
+@router.post("/{job_id}/cancel", response_model=JobResponse)
+async def cancel_job(job_id: int, db: Session = Depends(get_db)):
+    """Request cancellation of the exact GitHub Actions run linked to this job."""
+    job = db.get(Job, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    if job.status not in {"Queued", "Running", "Cancelling"}:
+        raise HTTPException(status_code=409, detail="Only queued or running jobs can be cancelled")
+    if not job.provider_run_id:
+        raise HTTPException(status_code=409, detail="Job is not linked to a GitHub workflow run yet")
+    project = db.get(Project, job.project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    token = get_github_token(db)
+    if not token:
+        raise HTTPException(status_code=409, detail="GitHub token is not configured")
+    try:
+        await cancel_workflow_run(project.repo_full_name, int(job.provider_run_id), token)
+    except (GitHubProviderError, ValueError):
+        raise HTTPException(status_code=502, detail="Could not cancel GitHub workflow run")
+    job.status = "Cancelling"
+    job.stage = "cancel_requested"
+    db.commit()
+    db.refresh(job)
+    return job
+
+
+@router.post("/{job_id}/retry", response_model=JobResponse, status_code=202)
+async def retry_job(job_id: int, db: Session = Depends(get_db)):
+    """Create a fresh job record and dispatch a new run using trusted prior inputs."""
+    original = db.get(Job, job_id)
+    if original is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    if original.status not in {"Failed", "Cancelled"}:
+        raise HTTPException(status_code=409, detail="Only failed or cancelled jobs can be retried")
+    project = db.get(Project, original.project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    token = get_github_token(db)
+    if not token:
+        raise HTTPException(status_code=409, detail="GitHub token is not configured")
+    job = Job(project_id=project.id, status="Dispatching", stage="retry_requested",
+              inputs_json=dict(original.inputs_json or {}))
+    db.add(job)
+    db.commit()
+    db.refresh(job)
+    try:
+        await dispatch_workflow(
+            repo_full_name=project.repo_full_name,
+            workflow_file=project.workflow_file,
+            ref=project.default_branch,
+            inputs={**(job.inputs_json or {}), "ucr_job_id": str(job.id)},
+            token=token,
+        )
+    except (GitHubProviderError, ValueError):
+        job.status = "Failed"
+        job.stage = "retry_dispatch_failed"
+        job.error = "GitHub workflow retry dispatch failed"
+        db.commit()
+        raise HTTPException(status_code=502, detail="GitHub workflow retry dispatch failed")
+    job.status = "Queued"
+    job.stage = "workflow_dispatched"
+    job.error = None
     db.commit()
     db.refresh(job)
     return job

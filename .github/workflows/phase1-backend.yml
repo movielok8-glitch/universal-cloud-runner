@@ -33,7 +33,7 @@ jobs:
         env:
           DATABASE_URL: sqlite:///./ucr_ci.db
           JWT_SECRET: 0123456789abcdef0123456789abcdef
-          FERNET_KEY: MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMA==
+          FERNET_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
           POLL_INTERVAL_SECONDS: "20"
           ALLOWED_ORIGINS: http://localhost:5173
         run: |

@@ -3,7 +3,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Job
+from app.models import Job, Project
+from app.providers.github import GitHubProviderError, fetch_workflow_run, find_workflow_runs
 from app.schemas import JobResponse, JobSyncRequest
 from app.security import get_current_user, get_github_token
 
@@ -44,10 +45,6 @@ def get_job(job_id: int, db: Session = Depends(get_db)):
     return job
 
 
-from app.models import Project
-from app.providers.github import GitHubProviderError, fetch_workflow_run, find_workflow_runs
-
-
 @router.post("/{job_id}/sync", response_model=JobResponse)
 async def sync_job_status(job_id: int, payload: JobSyncRequest, db: Session = Depends(get_db)):
     job = db.get(Job, job_id)
@@ -77,7 +74,6 @@ async def sync_job_status(job_id: int, payload: JobSyncRequest, db: Session = De
     db.commit()
     db.refresh(job)
     return job
-
 
 
 @router.post("/{job_id}/discover", response_model=JobResponse)

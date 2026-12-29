@@ -144,7 +144,7 @@ export default function App() {
     finally { setBusy(false); }
   }
 
-  const running = jobs.filter(j => ["Running", "Dispatching", "Queued"].includes(j.status)).length;
+  const running = jobs.filter(j => ["Running", "Dispatching", "Queued", "Cancelling"].includes(j.status)).length;
   const completed = jobs.filter(j => j.status === "Completed").length;
   const failed = jobs.filter(j => j.status === "Failed").length;
 
@@ -155,7 +155,7 @@ export default function App() {
     <section className="main-area">
       <header className="topbar"><div><p className="eyebrow">WORKSPACE / OVERVIEW</p><h1>Dashboard</h1></div><div className="top-actions"><span className="live-pill"><span className="online-dot"/> Live refresh · 15s</span><button className="secondary" onClick={() => void refresh()} disabled={busy}>Refresh</button></div></header>
       {notice && <div className={`notice banner ${notice.kind}`}><span>{notice.text}</span><button className="ghost" onClick={() => setNotice(null)}>×</button></div>}
-      <div className="stats-grid"><article className="stat-card"><span className="stat-label">Projects</span><strong>{projects.length}</strong><span className="stat-foot">Registered repositories</span></article><article className="stat-card"><span className="stat-label">Active jobs</span><strong>{running}</strong><span className="stat-foot">Queued or running</span></article><article className="stat-card"><span className="stat-label">Completed</span><strong>{completed}</strong><span className="stat-foot">Successful workflows</span></article><article className="stat-card"><span className="stat-label">Failed</span><strong>{failed}</strong><span className="stat-foot">Needs attention</span></article></div>
+      <div className="stats-grid"><article className="stat-card"><span className="stat-label">Projects</span><strong>{projects.length}</strong><span className="stat-foot">Registered repositories</span></article><article className="stat-card"><span className="stat-label">Active jobs</span><strong>{running}</strong><span className="stat-foot">Queued, running or cancelling</span></article><article className="stat-card"><span className="stat-label">Completed</span><strong>{completed}</strong><span className="stat-foot">Successful workflows</span></article><article className="stat-card"><span className="stat-label">Failed</span><strong>{failed}</strong><span className="stat-foot">Needs attention</span></article></div>
       <div className="content-grid">
         <section className="panel" id="projects"><div className="panel-head"><div><p className="eyebrow">REPOSITORY CONNECTIONS</p><h2>Projects</h2></div><button onClick={() => setShowProjectForm(v => !v)} className="secondary">＋ Add project</button></div>
           {showProjectForm && <form className="form-grid" onSubmit={addProject}><label>Project name<input value={projectForm.name} onChange={e => setProjectForm({...projectForm,name:e.target.value})} required /></label><label>GitHub repository<input placeholder="owner/repository" value={projectForm.repo_full_name} onChange={e => setProjectForm({...projectForm,repo_full_name:e.target.value})} required /></label><label>Default branch<input value={projectForm.default_branch} onChange={e => setProjectForm({...projectForm,default_branch:e.target.value})} required /></label><label>Workflow file<input value={projectForm.workflow_file} onChange={e => setProjectForm({...projectForm,workflow_file:e.target.value})} required /></label><button disabled={busy}>Save project</button></form>}

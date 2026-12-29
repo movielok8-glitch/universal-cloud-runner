@@ -177,6 +177,37 @@ async def list_workflow_artifacts(repo_full_name: str, run_id: int, token: str) 
         raise GitHubProviderError("GitHub returned an invalid artifact list") from exc
 
 
+async def get_workflow_artifact_download_url(
+    repo_full_name: str, artifact_id: int, token: str
+) -> str:
+    """Resolve a GitHub artifact download through an authenticated API request."""
+    if repo_full_name.count("/") != 1 or any(part in repo_full_name for part in ("..", " ", "\\\\")):
+        raise ValueError("Invalid GitHub repository name")
+    if artifact_id <= 0:
+        raise ValueError("Invalid GitHub artifact ID")
+    url = f"{GITHUB_API}/repos/{repo_full_name}/actions/artifacts/{artifact_id}/zip"
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "Authorization": f"Bearer {token}",
+        "X-GitHub-Api-Version": API_VERSION,
+    }
+    try:
+        async with httpx.AsyncClient(timeout=20.0, follow_redirects=False) as client:
+            response = await client.get(url, headers=headers)
+    except httpx.TimeoutException as exc:
+        raise GitHubProviderError("GitHub artifact download request timed out") from exc
+    except httpx.HTTPError as exc:
+        raise GitHubProviderError("Could not connect to GitHub API") from exc
+    if response.status_code not in {302, 307}:
+        raise GitHubProviderError(
+            f"GitHub artifact download request failed (HTTP {response.status_code})"
+        )
+    location = response.headers.get("location", "")
+    if not location.startswith("https://"):
+        raise GitHubProviderError("GitHub returned an invalid artifact download URL")
+    return location
+
+
 async def cancel_workflow_run(repo_full_name: str, run_id: int, token: str) -> None:
     """Request cancellation of a known workflow run."""
     if repo_full_name.count("/") != 1 or any(part in repo_full_name for part in ("..", " ", "\\")):

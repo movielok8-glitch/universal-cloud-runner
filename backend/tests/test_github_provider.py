@@ -180,3 +180,39 @@ class WorkflowArtifactProviderTests(unittest.IsolatedAsyncioTestCase):
         with patch("app.providers.github.httpx.AsyncClient", return_value=context):
             with self.assertRaisesRegex(GitHubProviderError, "HTTP 403"):
                 await list_workflow_artifacts("owner/repo", 9001, "test-token")
+
+
+class WorkflowArtifactDownloadProviderTests(unittest.IsolatedAsyncioTestCase):
+    def make_context(self, response):
+        client = MagicMock()
+        client.get = AsyncMock(return_value=response)
+        context = MagicMock()
+        context.__aenter__ = AsyncMock(return_value=client)
+        context.__aexit__ = AsyncMock(return_value=None)
+        return context, client
+
+    async def test_resolves_authenticated_redirect(self):
+        from app.providers.github import get_workflow_artifact_download_url
+        response = MagicMock()
+        response.status_code = 302
+        response.headers = {"location": "https://signed.example/download.zip"}
+        context, client = self.make_context(response)
+        with patch("app.providers.github.httpx.AsyncClient", return_value=context):
+            result = await get_workflow_artifact_download_url("owner/repo", 7, "test-token")
+        self.assertEqual(result, "https://signed.example/download.zip")
+        client.get.assert_awaited_once()
+
+    async def test_rejects_non_https_redirect(self):
+        from app.providers.github import get_workflow_artifact_download_url
+        response = MagicMock()
+        response.status_code = 302
+        response.headers = {"location": "http://unsafe.example/file.zip"}
+        context, _ = self.make_context(response)
+        with patch("app.providers.github.httpx.AsyncClient", return_value=context):
+            with self.assertRaisesRegex(GitHubProviderError, "invalid artifact download URL"):
+                await get_workflow_artifact_download_url("owner/repo", 7, "test-token")
+
+    async def test_rejects_invalid_artifact_id(self):
+        from app.providers.github import get_workflow_artifact_download_url
+        with self.assertRaises(ValueError):
+            await get_workflow_artifact_download_url("owner/repo", 0, "test-token")

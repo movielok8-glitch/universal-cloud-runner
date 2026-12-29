@@ -76,6 +76,17 @@ jobs:
           export ADMIN_PASSWORD_HASH="$(python -c 'from passlib.context import CryptContext; print(CryptContext(schemes=["bcrypt"]).hash("phase-one-test-password"))')"
           python -m unittest discover -s tests -p "test_phase4.py" -v
 
+      - name: Run Phase 5 automatic workflow discovery tests
+        working-directory: backend
+        env:
+          DATABASE_URL: sqlite:///./ucr_phase5_ci.db
+          JWT_SECRET: 0123456789abcdef0123456789abcdef
+          FERNET_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          POLL_INTERVAL_SECONDS: "20"
+          ALLOWED_ORIGINS: http://localhost:5173
+        run: |
+          export ADMIN_PASSWORD_HASH="$(python -c 'from passlib.context import CryptContext; print(CryptContext(schemes=["bcrypt"]).hash("phase-one-test-password"))')"
+          python -m unittest discover -s tests -p "test_phase5.py" -v
       - name: Start API and verify with curl
         working-directory: backend
         env:

@@ -1,7 +1,7 @@
-import asyncio
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
 from app.config import settings
 from app.database import Base, engine
 from app.routes.auth import router as auth_router
@@ -10,25 +10,11 @@ from app.routes.settings import router as settings_router
 from app.routes.jobs import router as jobs_router
 
 
-async def polling_placeholder() -> None:
-    """Phase 2 will replace this with the persistent GitHub job polling loop."""
-    while True:
-        await asyncio.sleep(settings.poll_interval_seconds)
-
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Create local/dev tables on startup. Production schema changes should use migrations.
     Base.metadata.create_all(bind=engine)
-    poll_task = asyncio.create_task(polling_placeholder(), name="ucr-job-poll-placeholder")
-    app.state.poll_task = poll_task
-    try:
-        yield
-    finally:
-        poll_task.cancel()
-        try:
-            await poll_task
-        except asyncio.CancelledError:
-            pass
+    yield
 
 
 app = FastAPI(title="Universal Cloud Runner API", version="0.1.0", lifespan=lifespan)
@@ -47,4 +33,4 @@ app.include_router(jobs_router)
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "universal-cloud-runner", "phase": 1}
+    return {"status": "ok", "service": "universal-cloud-runner", "phase": 5}

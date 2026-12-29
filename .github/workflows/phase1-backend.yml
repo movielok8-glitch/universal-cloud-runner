@@ -116,7 +116,7 @@ jobs:
             sleep 1
           done
 
-          python -c 'import json; d=json.load(open("/tmp/ucr-health.json")); assert d["status"]=="ok" and d["phase"]==5; print("Health curl: PASS")'
+          python -c 'import json; d=json.load(open("/tmp/ucr-health.json")); assert d["status"]=="ok" and d["phase"]==7; print("Health curl: PASS")'
 
           curl --fail --silent --show-error \
             -H "Content-Type: application/json" \

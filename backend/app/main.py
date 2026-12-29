@@ -12,8 +12,9 @@ from app.routes.jobs import router as jobs_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Create local/dev tables on startup. Production schema changes should use migrations.
-    Base.metadata.create_all(bind=engine)
+    # Production schema is managed explicitly with Alembic migrations.
+    if settings.app_env.lower() != "production":
+        Base.metadata.create_all(bind=engine)
     yield
 
 

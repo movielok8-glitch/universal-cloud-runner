@@ -1,0 +1,14 @@
+.git
+.github
+.tasks
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+backend/.env
+backend/.env.*
+!backend/.env.example
+backend/*.db
+backend/*.sqlite
+backend/*.sqlite3

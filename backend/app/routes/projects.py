@@ -72,7 +72,7 @@ async def dispatch_project_job(project_id: int, payload: JobCreate, db: Session 
             repo_full_name=project.repo_full_name,
             workflow_file=project.workflow_file,
             ref=project.default_branch,
-            inputs=payload.inputs,
+            inputs={**payload.inputs, "ucr_job_id": str(job.id)},
             token=token,
         )
         job.status = "Queued"

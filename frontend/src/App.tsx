@@ -4,6 +4,7 @@ const API = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
 type Project = { id: number; name: string; repo_full_name: string; default_branch: string; workflow_file: string };
 type Job = { id: number; project_id: number; status: string; stage: string; provider_run_id: string | null; error: string | null };
 type Notice = { kind: "success" | "error" | "info"; text: string };
+type WorkflowArtifact = { id: number; name: string; size_in_bytes: number; expired: boolean; created_at: string | null; expires_at: string | null; archive_download_url: string };
 
 async function request<T>(path: string, token: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(API + path, {
@@ -32,6 +33,8 @@ export default function App() {
   const [githubToken, setGithubToken] = useState("");
   const [githubConfigured, setGithubConfigured] = useState(false);
   const [showProjectForm, setShowProjectForm] = useState(false);
+  const [artifactJob, setArtifactJob] = useState<number | null>(null);
+  const [artifacts, setArtifacts] = useState<WorkflowArtifact[]>([]);
 
   const refresh = useCallback(async (auth = token) => {
     if (!auth) return;
@@ -102,6 +105,16 @@ export default function App() {
     finally { setBusy(false); }
   }
 
+  async function loadArtifacts(job: Job) {
+    setBusy(true);
+    try {
+      const result = await request<WorkflowArtifact[]>(`/api/jobs/${job.id}/artifacts`, token);
+      setArtifacts(result); setArtifactJob(job.id);
+      setNotice({ kind: "success", text: `Loaded ${result.length} artifact(s) for job #${job.id}.` });
+    } catch (error) { setNotice({ kind: "error", text: error instanceof Error ? error.message : "Could not load artifacts" }); }
+    finally { setBusy(false); }
+  }
+
   const running = jobs.filter(j => ["Running", "Dispatching", "Queued"].includes(j.status)).length;
   const completed = jobs.filter(j => j.status === "Completed").length;
   const failed = jobs.filter(j => j.status === "Failed").length;
@@ -122,7 +135,7 @@ export default function App() {
         <section className="panel" id="settings"><div className="panel-head"><div><p className="eyebrow">PROVIDER ACCESS</p><h2>GitHub connection</h2></div><span className={`status-chip ${githubConfigured ? "good" : "warn"}`}>{githubConfigured ? "Connected" : "Not configured"}</span></div><p className="muted small-text">The PAT is encrypted before storage. It is never shown again after saving.</p><form className="stack" onSubmit={saveGithubToken}><label>GitHub personal access token<input type="password" value={githubToken} onChange={e => setGithubToken(e.target.value)} placeholder={githubConfigured ? "Enter a replacement token" : "Paste token"} minLength={20} required /></label><button className="secondary" disabled={busy}>{githubConfigured ? "Replace credential" : "Save credential"}</button></form><p className="footnote">Use a fine-grained token limited to the repositories and Actions permissions required.</p></section>
       </div>
       <section className="panel dispatch-panel"><div className="panel-head"><div><p className="eyebrow">RUN A TRUSTED WORKFLOW</p><h2>New job</h2></div></div><form className="dispatch-form" onSubmit={dispatch}><label>Project<select value={selectedProject} onChange={e => setSelectedProject(e.target.value)} required><option value="">Select a project</option>{projects.map(p => <option key={p.id} value={p.id}>{p.name} · {p.repo_full_name}</option>)}</select></label><label className="json-field">Workflow inputs (JSON object)<textarea rows={3} value={inputsText} onChange={e => setInputsText(e.target.value)} spellCheck={false}/></label><button disabled={busy || !selectedProject || !githubConfigured}>Dispatch workflow</button></form>{!githubConfigured && <p className="footnote">Connect GitHub above before dispatching a job.</p>}</section>
-      <section className="panel jobs-panel" id="jobs"><div className="panel-head"><div><p className="eyebrow">EXECUTION HISTORY</p><h2>Recent jobs</h2></div><span className="muted small-text">Latest 50 jobs</span></div><div className="table-wrap"><table><thead><tr><th>Job</th><th>Project</th><th>Status</th><th>Stage</th><th>Run ID</th><th>Action</th></tr></thead><tbody>{jobs.map(j => <tr key={j.id}><td>#{j.id}</td><td>{projects.find(p => p.id === j.project_id)?.name || `Project ${j.project_id}`}</td><td><span className={`status-chip ${j.status.toLowerCase()}`}>{j.status}</span></td><td>{j.stage}</td><td>{j.provider_run_id || "—"}</td><td>{!j.provider_run_id && ["Queued","Running","Dispatching"].includes(j.status) ? <button className="text-button" onClick={() => void discover(j)} disabled={busy}>Find run</button> : "—"}</td></tr>)}{!jobs.length && <tr><td colSpan={6} className="empty">No workflow jobs yet.</td></tr>}</tbody></table></div>{jobs.some(j => j.error) && <div className="errors">{jobs.filter(j => j.error).slice(0,3).map(j => <p key={j.id}>Job #{j.id}: {j.error}</p>)}</div>}</section>
+      <section className="panel jobs-panel" id="jobs"><div className="panel-head"><div><p className="eyebrow">EXECUTION HISTORY</p><h2>Recent jobs</h2></div><span className="muted small-text">Latest 50 jobs</span></div><div className="table-wrap"><table><thead><tr><th>Job</th><th>Project</th><th>Status</th><th>Stage</th><th>Run ID</th><th>Action</th></tr></thead><tbody>{jobs.map(j => <tr key={j.id}><td>#{j.id}</td><td>{projects.find(p => p.id === j.project_id)?.name || `Project ${j.project_id}`}</td><td><span className={`status-chip ${j.status.toLowerCase()}`}>{j.status}</span></td><td>{j.stage}</td><td>{j.provider_run_id || "—"}</td><td>{!j.provider_run_id && ["Queued","Running","Dispatching"].includes(j.status) ? <button className="text-button" onClick={() => void discover(j)} disabled={busy}>Find run</button> : j.provider_run_id ? <button className="text-button" onClick={() => void loadArtifacts(j)} disabled={busy}>Artifacts</button> : "—"}</td></tr>)}{!jobs.length && <tr><td colSpan={6} className="empty">No workflow jobs yet.</td></tr>}</tbody></table></div>{artifactJob !== null && <div className="artifact-list"><strong>Artifacts · Job #{artifactJob}</strong>{artifacts.length ? artifacts.map(a => <p key={a.id}><a href={a.archive_download_url} target="_blank" rel="noreferrer">{a.name}</a> · {(a.size_in_bytes / 1024 / 1024).toFixed(2)} MB · {a.expired ? "Expired" : "Available"}{a.expires_at ? ` · Expires ${new Date(a.expires_at).toLocaleDateString()}` : ""}</p>) : <p className="muted">No artifacts were uploaded by this workflow.</p>}</div>}{jobs.some(j => j.error) && <div className="errors">{jobs.filter(j => j.error).slice(0,3).map(j => <p key={j.id}>Job #{j.id}: {j.error}</p>)}</div>}</section>
       <footer>Universal Cloud Runner · Secure workflow orchestration · Dashboard v0.1</footer>
     </section>
   </main>;

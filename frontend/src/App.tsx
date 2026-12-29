@@ -4,7 +4,8 @@ const API = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
 type Project = { id: number; name: string; repo_full_name: string; default_branch: string; workflow_file: string };
 type Job = { id: number; project_id: number; status: string; stage: string; provider_run_id: string | null; error: string | null };
 type Notice = { kind: "success" | "error" | "info"; text: string };
-type WorkflowArtifact = { id: number; name: string; size_in_bytes: number; expired: boolean; created_at: string | null; expires_at: string | null; archive_download_url: string };\ntype R2Download = { filename: string; size_bytes: number; download_url: string; expires_in_seconds: number };
+type WorkflowArtifact = { id: number; name: string; size_in_bytes: number; expired: boolean; created_at: string | null; expires_at: string | null; archive_download_url: string };
+type R2Download = { filename: string; size_bytes: number; download_url: string; expires_in_seconds: number };
 
 async function request<T>(path: string, token: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(API + path, {
@@ -105,7 +106,16 @@ export default function App() {
     finally { setBusy(false); }
   }
 
-  async function downloadVideo(job: Job) {\n    setBusy(true);\n    try {\n      const result = await request<R2Download>(`/api/jobs/${job.id}/download`, token);\n      window.location.assign(result.download_url);\n    } catch (error) { setNotice({ kind: "error", text: error instanceof Error ? error.message : "Video download is not available" }); }\n    finally { setBusy(false); }\n  }\n\n  async function loadArtifacts(job: Job) {
+  async function downloadVideo(job: Job) {
+    setBusy(true);
+    try {
+      const result = await request<R2Download>(`/api/jobs/${job.id}/download`, token);
+      window.location.assign(result.download_url);
+    } catch (error) { setNotice({ kind: "error", text: error instanceof Error ? error.message : "Video download is not available" }); }
+    finally { setBusy(false); }
+  }
+
+  async function loadArtifacts(job: Job) {
     setBusy(true);
     try {
       const result = await request<WorkflowArtifact[]>(`/api/jobs/${job.id}/artifacts`, token);

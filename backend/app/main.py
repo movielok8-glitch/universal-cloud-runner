@@ -33,4 +33,4 @@ app.include_router(jobs_router)
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "universal-cloud-runner", "phase": 5}
+    return {"status": "ok", "service": "universal-cloud-runner", "phase": 7}

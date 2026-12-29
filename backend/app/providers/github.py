@@ -37,8 +37,13 @@ async def dispatch_workflow(
     }
     payload = {"ref": ref, "inputs": inputs}
 
-    async with httpx.AsyncClient(timeout=20.0) as client:
-        response = await client.post(url, headers=headers, json=payload)
+    try:
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            response = await client.post(url, headers=headers, json=payload)
+    except httpx.TimeoutException as exc:
+        raise GitHubProviderError("GitHub workflow dispatch timed out") from exc
+    except httpx.HTTPError as exc:
+        raise GitHubProviderError("Could not connect to GitHub API") from exc
 
     if response.status_code != 204:
         # Do not include response body: it may contain sensitive provider details.

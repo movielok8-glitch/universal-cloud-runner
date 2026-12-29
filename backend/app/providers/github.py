@@ -1,0 +1,45 @@
+"""GitHub Actions workflow-dispatch provider.
+
+Only dispatches trusted workflows in repositories explicitly configured by the admin.
+It never executes arbitrary user-supplied code.
+"""
+from urllib.parse import quote
+
+import httpx
+
+GITHUB_API = "https://api.github.com"
+API_VERSION = "2022-11-28"
+
+
+class GitHubProviderError(RuntimeError):
+    pass
+
+
+async def dispatch_workflow(
+    repo_full_name: str,
+    workflow_file: str,
+    ref: str,
+    inputs: dict,
+    token: str,
+) -> None:
+    if repo_full_name.count("/") != 1 or any(part in repo_full_name for part in ("..", " ", "\\")):
+        raise ValueError("Invalid GitHub repository name")
+    if workflow_file.startswith("/") or ".." in workflow_file or "\\" in workflow_file:
+        raise ValueError("Invalid workflow file path")
+
+    encoded_workflow = quote(workflow_file, safe="")
+    url = f"{GITHUB_API}/repos/{repo_full_name}/actions/workflows/{encoded_workflow}/dispatches"
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "Authorization": f"Bearer {token}",
+        "X-GitHub-Api-Version": API_VERSION,
+        "Content-Type": "application/json",
+    }
+    payload = {"ref": ref, "inputs": inputs}
+
+    async with httpx.AsyncClient(timeout=20.0) as client:
+        response = await client.post(url, headers=headers, json=payload)
+
+    if response.status_code != 204:
+        # Do not include response body: it may contain sensitive provider details.
+        raise GitHubProviderError(f"GitHub workflow dispatch failed (HTTP {response.status_code})")

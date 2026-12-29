@@ -81,7 +81,7 @@ class JobPollerTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(updated, 0)
         self.assertEqual(job.status, "Running")
-        self.assertIsNone(job.provider_run_id)
+        self.assertEqual(job.provider_run_id, "124")
         self.assertEqual(db.commits, 0)
 
 

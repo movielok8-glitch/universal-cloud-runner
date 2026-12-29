@@ -7,6 +7,7 @@ from app.database import Base, engine
 from app.routes.auth import router as auth_router
 from app.routes.projects import router as projects_router
 from app.routes.settings import router as settings_router
+from app.routes.jobs import router as jobs_router
 
 
 async def polling_placeholder() -> None:
@@ -41,6 +42,7 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(projects_router)
 app.include_router(settings_router)
+app.include_router(jobs_router)
 
 
 @app.get("/health")

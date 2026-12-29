@@ -17,9 +17,15 @@ def _apply_workflow_status(job: Job, run: dict) -> None:
     """Apply a normalized GitHub Actions status to a UCR job."""
     status_value = run["status"]
     if status_value == "queued":
-        job.status, job.stage = "Queued", "workflow_queued"
+        if job.stage == "cancel_requested":
+            job.status, job.stage = "Cancelling", "cancel_requested"
+        else:
+            job.status, job.stage = "Queued", "workflow_queued"
     elif status_value in ("in_progress", "waiting", "pending", "requested"):
-        job.status, job.stage = "Running", "workflow_running"
+        if job.stage == "cancel_requested":
+            job.status, job.stage = "Cancelling", "cancel_requested"
+        else:
+            job.status, job.stage = "Running", "workflow_running"
     elif status_value == "completed":
         if run.get("conclusion") == "success":
             job.status, job.stage = "Completed", "workflow_completed"

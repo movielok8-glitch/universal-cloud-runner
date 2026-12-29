@@ -3,6 +3,7 @@ from functools import lru_cache
 
 import boto3
 from botocore.config import Config
+from botocore.exceptions import ClientError
 
 from app.config import settings
 
@@ -57,3 +58,18 @@ def delete_object(key: str) -> None:
     if not key or key.startswith("/") or ".." in key:
         raise ValueError("Invalid R2 object key")
     _client().delete_object(Bucket=settings.r2_bucket_name, Key=key)
+
+
+def object_metadata(key: str) -> dict | None:
+    """Return metadata for an existing object, or None when it does not exist."""
+    if not key or key.startswith("/") or ".." in key:
+        raise ValueError("Invalid R2 object key")
+    try:
+        result = _client().head_object(Bucket=settings.r2_bucket_name, Key=key)
+        return {"size_bytes": int(result.get("ContentLength", 0)), "content_type": result.get("ContentType")}
+    except ClientError as exc:
+        code = str(exc.response.get("Error", {}).get("Code", ""))
+        status = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+        if code in {"404", "NoSuchKey", "NotFound"} or status == 404:
+            return None
+        raise

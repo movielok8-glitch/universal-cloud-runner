@@ -51,7 +51,7 @@ Discovery may return HTTP 409 if the run has not appeared yet or if the result i
 
 ## CI tests
 
-The GitHub Actions workflow is located at `.github/workflows/phase1-backend.yml`. It runs the complete backend test suite (including Phase 1–7 coverage) using Python 3.11 and temporary SQLite databases, followed by focused GitHub-provider tests and API curl checks. CI credentials are test-only and must never be used in production.
+The GitHub Actions workflow is located at `.github/workflows/phase1-backend.yml`. It runs the complete backend test suite (including Phase 1–8 coverage) using Python 3.11 and temporary SQLite databases, followed by focused GitHub-provider tests and API curl checks. CI credentials are test-only and must never be used in production.
 
 Run tests locally:
 
@@ -80,6 +80,18 @@ alembic current
 ```
 
 Run migrations as a controlled deployment step, using the same `DATABASE_URL` and secret environment as the API. Do not run schema migrations concurrently from multiple application replicas.
+
+## Production configuration checks
+
+At startup, configuration is validated before the API serves requests. All environments require a valid Fernet key and a JWT secret of at least 32 characters. Production additionally requires:
+
+- `APP_ENV=production`.
+- A PostgreSQL `DATABASE_URL`; SQLite is development/test only.
+- A bcrypt-formatted `ADMIN_PASSWORD_HASH`.
+- An explicit comma-separated `ALLOWED_ORIGINS` list; wildcard CORS is rejected.
+- A non-placeholder `JWT_SECRET`.
+
+Use a unique secret for each deployment and keep all secrets outside Git. These checks validate configuration shape; they do not replace secure secret generation, database access controls, or HTTPS at the hosting layer.
 
 ## Container packaging
 

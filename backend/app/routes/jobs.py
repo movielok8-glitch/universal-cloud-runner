@@ -161,7 +161,7 @@ async def upload_job_artifact(job_id: int, file: UploadFile = File(...), db: Ses
     if not body:
         raise HTTPException(status_code=422, detail="Artifact is empty")
     run_part = job.provider_run_id or f"job-{job.id}"
-    safe_repo = project.repo_full_name.replace("/", "_")
+    safe_repo = project.repo_full_name
     key = f"videos/{safe_repo}/{run_part}/{filename}"
     try:
         upload_bytes(key, body, file.content_type or "application/octet-stream")

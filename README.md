@@ -63,3 +63,24 @@ python -m unittest discover -s tests -v
 ## Architecture note
 
 GitHub Actions provides ephemeral job runners; it does not host a continuously running FastAPI service. A zero-cost hosted dashboard/API architecture still needs to be designed and validated separately. No paid hosting is assumed or provisioned by this repository.
+
+## Container packaging
+
+A non-root Docker image is provided for the FastAPI backend. Build it from the repository root:
+
+```bash
+docker build -f backend/Dockerfile -t universal-cloud-runner-api .
+```
+
+Run it with the required secrets supplied through environment variables (never bake secrets into the image):
+
+```bash
+docker run --rm -p 8000:8000 \\
+  -e DATABASE_URL='[your PostgreSQL connection URL]' \\
+  -e JWT_SECRET='[at least 32 random characters]' \\
+  -e ADMIN_PASSWORD_HASH='[bcrypt hash]' \\
+  -e FERNET_KEY='[generated Fernet key]' \\
+  universal-cloud-runner-api
+```
+
+The image includes a `/health` container health check and runs as an unprivileged user. Do not use the default SQLite database for a hosted deployment: container filesystems may be temporary. Configure a persistent PostgreSQL database and restrict network access. Building this image does not provide hosting; a continuously reachable API still needs an always-on host. No host or paid service is provisioned by this repository.

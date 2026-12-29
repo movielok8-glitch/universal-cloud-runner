@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from app.database import SessionLocal
 from app.main import app
 from app.models import Job, Project
+from app.providers.github import GitHubProviderError
 from app.security import create_access_token, set_github_token
 
 
@@ -87,7 +88,7 @@ class DiscoveryEdgeCaseTests(unittest.TestCase):
 
     def test_discovery_handles_provider_error_without_leaking_details(self):
         job_id = self.make_job()
-        with patch("app.routes.jobs.find_workflow_runs", new_callable=AsyncMock, side_effect=RuntimeError("private provider response")):
+        with patch("app.routes.jobs.find_workflow_runs", new_callable=AsyncMock, side_effect=GitHubProviderError("private provider response")):
             response = self.client.post(f"/api/jobs/{job_id}/discover", headers=self.headers)
         self.assertEqual(response.status_code, 502)
         self.assertNotIn("private provider response", response.text)

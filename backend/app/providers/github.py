@@ -82,6 +82,7 @@ async def fetch_workflow_run(repo_full_name: str, run_id: int, token: str) -> di
             "path": str(data["path"]),
             "head_branch": str(data["head_branch"]),
             "html_url": str(data["html_url"]),
+            "display_title": str(data.get("display_title", "")),
         }
     except (KeyError, TypeError, ValueError) as exc:
         raise GitHubProviderError("GitHub returned an invalid workflow run record") from exc

@@ -125,3 +125,27 @@ The repository includes a manual GitHub Actions workflow at `.github/workflows/n
 4. Confirm the run succeeds and the migration output reports the current Alembic revision.
 
 The workflow is manual-only; ordinary pushes do not run migrations against the live database. It does not print the connection URL. Prefer Neon's direct (non-pooled) connection URL for schema migrations when available. Keep the secret private and rotate it immediately if it is exposed.
+
+
+## Dashboard frontend (Phase 9)
+
+A responsive React + Vite dashboard is available in `frontend/`. It includes:
+
+- Admin sign-in using the backend JWT endpoint.
+- Project registration and repository overview.
+- Encrypted GitHub PAT setup through the backend settings API.
+- Trusted workflow dispatch with JSON inputs.
+- Recent job status table with automatic 15-second refresh and run discovery.
+- Responsive desktop and mobile layouts.
+
+Run it locally:
+
+```bash
+cd frontend
+npm install
+VITE_API_URL=http://localhost:8000 npm run dev
+```
+
+For a production frontend hosted separately, set `VITE_API_URL` to the public HTTPS API origin at build time and set backend `ALLOWED_ORIGINS` to the exact frontend origin. Never put database URLs, JWT signing secrets, Fernet keys, or GitHub PATs in frontend environment variables. The frontend only receives the short-lived admin JWT and sends the GitHub PAT directly to the encrypted backend endpoint.
+
+The frontend build is checked by `.github/workflows/frontend-build.yml`. The API still needs a persistent host; the dashboard source code alone does not deploy either service.

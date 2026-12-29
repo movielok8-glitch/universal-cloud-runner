@@ -171,3 +171,26 @@ To deploy the dashboard:
 Neon remains the PostgreSQL database. Keep `DATABASE_URL`, `JWT_SECRET`, `ADMIN_PASSWORD_HASH`, `FERNET_KEY`, and the GitHub PAT on the backend only; never add them to Netlify's frontend environment variables. Only `VITE_API_URL` is appropriate as a frontend build variable.
 
 Netlify's Vite guidance uses a build command and `dist` publish directory, and single-page apps need a fallback rewrite for deep links. See the [Netlify Vite guide](https://docs.netlify.com/build/frameworks/framework-setup-guides/vite/) and [SPA configuration](https://docs.netlify.com/build/configure-builds/javascript-spas/).
+
+
+## Cloudflare R2 artifact storage (Phase 5)
+
+The backend supports private Cloudflare R2 storage through its S3-compatible API. Configure these backend-only environment variables:
+
+- `R2_ACCOUNT_ID`
+- `R2_ACCESS_KEY_ID`
+- `R2_SECRET_ACCESS_KEY`
+- `R2_BUCKET_NAME`
+
+The R2 endpoint is `https://{account_id}.r2.cloudflarestorage.com`. Do not put these credentials in Netlify or any browser-visible variable.
+
+Authenticated artifact endpoints:
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/api/jobs/{job_id}/artifacts/upload` | Upload a completed output to R2 (250 MiB request limit) and save its Artifact record |
+| GET | `/api/jobs/{job_id}/download` | Generate a private 24-hour signed download URL for the latest R2 artifact |
+| DELETE | `/api/jobs/{job_id}/artifacts/{artifact_id}` | Delete the R2 object and its database record |
+| GET | `/api/jobs/{job_id}/artifacts` | List GitHub Actions artifacts when the workflow artifact fallback is needed |
+
+R2 object keys use `videos/{repository_with_slash_replaced}/{run_id_or_job_id}/{filename}`. Upload, signed URL generation, and deletion reject unsafe object keys. When R2 is not configured, R2 endpoints return HTTP 503; GitHub Actions artifact listing remains available as a fallback. R2 is optional and no bucket or credentials are created automatically.

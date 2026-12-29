@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Artifact, Job, Project
-from app.providers.github import GitHubProviderError, cancel_workflow_run, dispatch_workflow, fetch_workflow_run, find_workflow_runs, list_workflow_artifacts
+from app.providers.github import GitHubProviderError, cancel_workflow_run, dispatch_workflow, fetch_workflow_run, find_workflow_runs, get_workflow_artifact_download_url, list_workflow_artifacts
 from app.schemas import JobResponse, JobSyncRequest, WorkflowArtifactResponse
 from app.security import get_current_user, get_github_token
 from app.services.storage import StorageNotConfigured, delete_object, generate_presigned_url, object_metadata, upload_bytes
@@ -217,6 +217,33 @@ async def list_job_artifacts(job_id: int, db: Session = Depends(get_db)):
     except (GitHubProviderError, ValueError):
         raise HTTPException(status_code=502, detail="Could not retrieve workflow artifacts")
     return items
+
+
+@router.get("/{job_id}/artifacts/{artifact_id}/download")
+async def download_github_artifact(job_id: int, artifact_id: int, db: Session = Depends(get_db)):
+    """Resolve a short-lived download URL after verifying artifact ownership."""
+    job = db.get(Job, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    if not job.provider_run_id:
+        raise HTTPException(status_code=409, detail="Job is not linked to a GitHub workflow run yet")
+    project = db.get(Project, job.project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found")
+    token = get_github_token(db)
+    if not token:
+        raise HTTPException(status_code=409, detail="GitHub token is not configured")
+    try:
+        artifacts = await list_workflow_artifacts(project.repo_full_name, int(job.provider_run_id), token)
+        match = next((item for item in artifacts if item["id"] == artifact_id), None)
+        if match is None or match["expired"]:
+            raise HTTPException(status_code=404, detail="Artifact not found or expired")
+        url = await get_workflow_artifact_download_url(project.repo_full_name, artifact_id, token)
+    except HTTPException:
+        raise
+    except (GitHubProviderError, ValueError):
+        raise HTTPException(status_code=502, detail="Could not resolve GitHub artifact download")
+    return {"download_url": url, "filename": match["name"]}
 
 
 

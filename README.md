@@ -1,16 +1,65 @@
 # Universal Cloud Runner
 
-Universal Cloud Runner is being built in strict phases. Phase 1 focuses on the backend foundation, authentication, encrypted settings, and automated smoke tests.
+Universal Cloud Runner (UCR) is a phased project for securely dispatching and tracking trusted GitHub Actions workflows.
 
-## Backend test workflow
+## Current backend capabilities
 
-The GitHub Actions workflow is located at `.github/workflows/phase1-backend.yml`.
+- Admin login with JWT authentication.
+- Encrypted storage for a GitHub personal access token (PAT).
+- Project registration and management.
+- Dispatch trusted GitHub Actions workflows.
+- Job list and detail APIs.
+- Verified workflow status synchronization.
+- Automatic workflow-run discovery using a unique UCR job ID.
+- CI tests for each implemented phase.
 
-It runs the Phase 1 smoke tests with Python 3.11:
+## GitHub workflow setup
+
+For automatic job discovery, the target repository's workflow must accept the `ucr_job_id` input and set its run name to the matching UCR tag. A starter template is provided at [templates/ucr-workflow-template.yml](templates/ucr-workflow-template.yml).
+
+1. Copy the template into the target repository under `.github/workflows/`.
+2. Keep `workflow_dispatch.inputs.ucr_job_id` required.
+3. Keep `run-name: UCR Job #${{ inputs.ucr_job_id }}` unchanged; discovery uses this exact title.
+4. In UCR, register the exact workflow path and branch.
+5. Configure a GitHub PAT with permission to dispatch workflows and read Actions workflow runs.
+
+The template contains a harmless placeholder step. Replace it only with workflow steps you trust. UCR does not execute arbitrary source code on its own backend.
+
+**Compatibility:** UCR adds `ucr_job_id` to every dispatch request. A target workflow must declare that input; existing workflows that do not declare it need to be adapted before dispatch.
+
+## Backend API
+
+All project and job endpoints require a bearer JWT obtained from `POST /api/auth/login`.
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/api/auth/login` | Admin login |
+| GET | `/health` | Health check |
+| POST | `/api/settings/github-token` | Store encrypted GitHub PAT |
+| GET | `/api/settings/github-token` | Check whether PAT is configured |
+| POST | `/api/projects` | Register a project |
+| GET | `/api/projects` | List projects |
+| GET | `/api/projects/{project_id}` | Read project |
+| DELETE | `/api/projects/{project_id}` | Delete project |
+| POST | `/api/projects/{project_id}/jobs` | Dispatch a workflow |
+| GET | `/api/jobs` | List jobs |
+| GET | `/api/jobs/{job_id}` | Read one job |
+| POST | `/api/jobs/{job_id}/sync` | Verify and sync a known run ID |
+| POST | `/api/jobs/{job_id}/discover` | Discover the uniquely tagged run |
+
+Discovery may return HTTP 409 if the run has not appeared yet or if the result is ambiguous. Retry after a short delay; never guess which run belongs to a job.
+
+## CI tests
+
+The GitHub Actions workflow is located at `.github/workflows/phase1-backend.yml`. It runs the Phase 1–5 tests using Python 3.11 and a temporary SQLite database. CI credentials are test-only and must never be used in production.
+
+Run tests locally:
 
 ```bash
 cd backend
 python -m unittest discover -s tests -v
 ```
 
-The workflow uses temporary test-only credentials and a local SQLite database. Do not use these test values in a real deployment.
+## Architecture note
+
+GitHub Actions provides ephemeral job runners; it does not host a continuously running FastAPI service. A zero-cost hosted dashboard/API architecture still needs to be designed and validated separately. No paid hosting is assumed or provisioned by this repository.

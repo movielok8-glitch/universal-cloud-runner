@@ -39,3 +39,40 @@ jobs:
         run: |
           export ADMIN_PASSWORD_HASH="$(python -c 'from passlib.context import CryptContext; print(CryptContext(schemes=["bcrypt"]).hash("phase-one-test-password"))')"
           python -m unittest discover -s tests -v
+
+      - name: Start API and verify with curl
+        working-directory: backend
+        env:
+          DATABASE_URL: sqlite:///./ucr_curl_ci.db
+          JWT_SECRET: 0123456789abcdef0123456789abcdef
+          FERNET_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          POLL_INTERVAL_SECONDS: "20"
+          ALLOWED_ORIGINS: http://localhost:5173
+        run: |
+          export ADMIN_PASSWORD_HASH="$(python -c 'from passlib.context import CryptContext; print(CryptContext(schemes=["bcrypt"]).hash("phase-one-test-password"))')"
+          python -m uvicorn app.main:app --host 127.0.0.1 --port 8765 > /tmp/ucr-api.log 2>&1 &
+          API_PID=$!
+          trap 'kill "$API_PID" 2>/dev/null || true' EXIT
+
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8765/health > /tmp/ucr-health.json; then
+              break
+            fi
+            sleep 1
+          done
+
+          python -c 'import json; d=json.load(open("/tmp/ucr-health.json")); assert d["status"]=="ok" and d["phase"]==1; print("Health curl: PASS")'
+
+          curl --fail --silent --show-error \
+            -H "Content-Type: application/json" \
+            -d '{"password":"phase-one-test-password"}' \
+            http://127.0.0.1:8765/api/auth/login > /tmp/ucr-login.json
+
+          python -c 'import json; d=json.load(open("/tmp/ucr-login.json")); assert d["token_type"]=="bearer" and d["expires_in"]==43200 and len(d["access_token"])>20; print("Login curl: PASS (token not displayed)")'
+
+          HTTP_CODE=$(curl --silent --output /dev/null --write-out "%{http_code}" \
+            -H "Content-Type: application/json" \
+            -d '{"password":"incorrect-test-password"}' \
+            http://127.0.0.1:8765/api/auth/login)
+          test "$HTTP_CODE" = "401"
+          echo "Rejected login curl: PASS"

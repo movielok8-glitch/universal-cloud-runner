@@ -8,7 +8,7 @@ from app.models import Artifact, Job, Project
 from app.providers.github import GitHubProviderError, fetch_workflow_run, find_workflow_runs, list_workflow_artifacts
 from app.schemas import JobResponse, JobSyncRequest, WorkflowArtifactResponse
 from app.security import get_current_user, get_github_token
-from app.services.storage import StorageNotConfigured, delete_object, generate_presigned_url, upload_bytes
+from app.services.storage import StorageNotConfigured, delete_object, generate_presigned_url, object_metadata, upload_bytes
 
 router = APIRouter(prefix="/api/jobs", tags=["jobs"], dependencies=[Depends(get_current_user)])
 
@@ -192,15 +192,31 @@ def download_job_artifact(job_id: int, db: Session = Depends(get_db)):
         select(Artifact).where(Artifact.job_id == job.id, Artifact.r2_key.is_not(None))
         .order_by(Artifact.id.desc()).limit(1)
     )
-    if artifact is None:
-        raise HTTPException(status_code=404, detail="No R2 artifact is available for this job")
+    if artifact is not None:
+        key, filename, size_bytes = artifact.r2_key, artifact.filename, artifact.size_bytes
+    else:
+        # The starter workflow uploads final.mp4 to a deterministic R2 key.
+        project = db.get(Project, job.project_id)
+        if project is None or not job.provider_run_id:
+            raise HTTPException(status_code=404, detail="No R2 artifact is available for this job")
+        key = f"videos/{project.repo_full_name}/{job.provider_run_id}/final.mp4"
+        filename = "final.mp4"
+        try:
+            metadata = object_metadata(key)
+        except StorageNotConfigured:
+            raise HTTPException(status_code=503, detail="Cloudflare R2 is not configured")
+        except Exception:
+            raise HTTPException(status_code=502, detail="Could not inspect artifact in storage")
+        if metadata is None:
+            raise HTTPException(status_code=404, detail="No R2 artifact is available for this job")
+        size_bytes = metadata["size_bytes"]
     try:
-        url = generate_presigned_url(artifact.r2_key, expires_in=86400)
+        url = generate_presigned_url(key, expires_in=86400)
     except StorageNotConfigured:
         raise HTTPException(status_code=503, detail="Cloudflare R2 is not configured")
     except Exception:
         raise HTTPException(status_code=502, detail="Could not create artifact download link")
-    return {"filename": artifact.filename, "size_bytes": artifact.size_bytes, "download_url": url, "expires_in_seconds": 86400}
+    return {"filename": filename, "size_bytes": size_bytes, "download_url": url, "expires_in_seconds": 86400}
 
 
 @router.delete("/{job_id}/artifacts/{artifact_id}")

@@ -51,7 +51,7 @@ Discovery may return HTTP 409 if the run has not appeared yet or if the result i
 
 ## CI tests
 
-The GitHub Actions workflow is located at `.github/workflows/phase1-backend.yml`. It runs the Phase 1–5 tests using Python 3.11 and a temporary SQLite database. CI credentials are test-only and must never be used in production.
+The GitHub Actions workflow is located at `.github/workflows/phase1-backend.yml`. It runs the complete backend test suite (including Phase 1–7 coverage) using Python 3.11 and temporary SQLite databases, followed by focused GitHub-provider tests and API curl checks. CI credentials are test-only and must never be used in production.
 
 Run tests locally:
 

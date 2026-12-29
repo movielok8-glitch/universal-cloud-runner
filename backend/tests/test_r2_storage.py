@@ -40,6 +40,24 @@ class R2StorageTests(unittest.TestCase):
             Key="videos/acme_demo/123/final.mp4",
         )
 
+    @patch("app.services.storage._client")
+    def test_object_metadata_returns_existing_object(self, client_factory):
+        client = MagicMock()
+        client.head_object.return_value = {"ContentLength": 1234, "ContentType": "video/mp4"}
+        client_factory.return_value = client
+        result = storage.object_metadata("videos/acme_demo/123/final.mp4")
+        self.assertEqual(result, {"size_bytes": 1234, "content_type": "video/mp4"})
+
+    @patch("app.services.storage._client")
+    def test_object_metadata_returns_none_for_missing_object(self, client_factory):
+        from botocore.exceptions import ClientError
+        client = MagicMock()
+        client.head_object.side_effect = ClientError(
+            {"Error": {"Code": "404"}, "ResponseMetadata": {"HTTPStatusCode": 404}}, "HeadObject"
+        )
+        client_factory.return_value = client
+        self.assertIsNone(storage.object_metadata("videos/acme_demo/123/missing.mp4"))
+
     def test_rejects_path_traversal(self):
         with self.assertRaises(ValueError):
             storage.upload_bytes("../secret", b"x")

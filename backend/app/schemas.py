@@ -48,3 +48,13 @@ class GitHubTokenRequest(BaseModel):
 
 class JobSyncRequest(BaseModel):
     run_id: int = Field(gt=0)
+
+
+class WorkflowArtifactResponse(BaseModel):
+    id: int
+    name: str
+    size_in_bytes: int
+    expired: bool
+    created_at: str | None = None
+    expires_at: str | None = None
+    archive_download_url: str

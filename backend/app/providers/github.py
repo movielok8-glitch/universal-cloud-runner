@@ -139,3 +139,39 @@ async def find_workflow_runs(
         return matches
     except (KeyError, TypeError, ValueError) as exc:
         raise GitHubProviderError("GitHub returned an invalid workflow run list") from exc
+
+
+async def list_workflow_artifacts(repo_full_name: str, run_id: int, token: str) -> list[dict]:
+    """List downloadable GitHub Actions artifacts for a verified workflow run."""
+    if repo_full_name.count("/") != 1 or any(part in repo_full_name for part in ("..", " ", "\\\\")):
+        raise ValueError("Invalid GitHub repository name")
+    if run_id <= 0:
+        raise ValueError("Invalid GitHub workflow run ID")
+    url = f"{GITHUB_API}/repos/{repo_full_name}/actions/runs/{run_id}/artifacts"
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "Authorization": f"Bearer {token}",
+        "X-GitHub-Api-Version": API_VERSION,
+    }
+    try:
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            response = await client.get(url, headers=headers, params={"per_page": 100})
+    except httpx.TimeoutException as exc:
+        raise GitHubProviderError("GitHub artifact request timed out") from exc
+    except httpx.HTTPError as exc:
+        raise GitHubProviderError("Could not connect to GitHub API") from exc
+    if response.status_code != 200:
+        raise GitHubProviderError(f"GitHub artifact request failed (HTTP {response.status_code})")
+    try:
+        items = response.json()["artifacts"]
+        return [{
+            "id": int(item["id"]),
+            "name": str(item["name"]),
+            "size_in_bytes": int(item["size_in_bytes"]),
+            "expired": bool(item["expired"]),
+            "created_at": item.get("created_at"),
+            "expires_at": item.get("expires_at"),
+            "archive_download_url": str(item["archive_download_url"]),
+        } for item in items]
+    except (KeyError, TypeError, ValueError) as exc:
+        raise GitHubProviderError("GitHub returned an invalid artifact list") from exc

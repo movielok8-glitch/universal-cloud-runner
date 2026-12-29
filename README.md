@@ -113,3 +113,15 @@ docker run --rm -p 8000:8000 \\
 ```
 
 The image includes a `/health` container health check and runs as an unprivileged user. Do not use the default SQLite database for a hosted deployment: container filesystems may be temporary. Configure a persistent PostgreSQL database and restrict network access. Building this image does not provide hosting; a continuously reachable API still needs an always-on host. No host or paid service is provisioned by this repository.
+
+
+## Neon database setup
+
+The repository includes a manual GitHub Actions workflow at `.github/workflows/neon-database-setup.yml` for connecting to Neon and applying the initial Alembic schema.
+
+1. Add the Neon connection URL as a GitHub Actions repository secret named `DATABASE_URL` under **Settings → Secrets and variables → Actions**.
+2. Open the repository's **Actions** tab and select **Neon Database Setup**.
+3. Select **Run workflow** on the `main` branch.
+4. Confirm the run succeeds and the migration output reports the current Alembic revision.
+
+The workflow is manual-only; ordinary pushes do not run migrations against the live database. It does not print the connection URL. Prefer Neon's direct (non-pooled) connection URL for schema migrations when available. Keep the secret private and rotate it immediately if it is exposed.

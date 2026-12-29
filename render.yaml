@@ -16,7 +16,7 @@ services:
       - key: ADMIN_PASSWORD_HASH
         sync: false
       - key: FERNET_KEY
-        generateValue: true
+        sync: false
       - key: POLL_INTERVAL_SECONDS
         value: "20"
       - key: ALLOWED_ORIGINS

@@ -1,5 +1,5 @@
 name: Universal Cloud Runner Job
-run-name: UCR Job #\${{ inputs.ucr_job_id }}
+run-name: UCR Job #${{ inputs.ucr_job_id }}
 
 on:
   workflow_dispatch:
@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      UCR_JOB_ID: \${{ inputs.ucr_job_id }}
+      UCR_JOB_ID: ${{ inputs.ucr_job_id }}
       OUTPUT_FILE: output/final.mp4
     steps:
       - name: Check out project
@@ -30,7 +30,7 @@ jobs:
 
       - name: Confirm dispatch metadata
         env:
-          TASK_LABEL: \${{ inputs.task }}
+          TASK_LABEL: ${{ inputs.task }}
         run: |
           echo "Universal Cloud Runner job: $UCR_JOB_ID"
           echo "Task label: $TASK_LABEL"
@@ -53,19 +53,19 @@ jobs:
       - name: Keep a GitHub artifact copy
         uses: actions/upload-artifact@v4
         with:
-          name: ucr-job-\${{ inputs.ucr_job_id }}-video
-          path: \${{ env.OUTPUT_FILE }}
+          name: ucr-job-${{ inputs.ucr_job_id }}-video
+          path: ${{ env.OUTPUT_FILE }}
           if-no-files-found: error
           retention-days: 7
 
       - name: Upload validated video to Cloudflare R2
         env:
-          R2_ACCOUNT_ID: \${{ secrets.R2_ACCOUNT_ID }}
-          R2_ACCESS_KEY_ID: \${{ secrets.R2_ACCESS_KEY_ID }}
-          R2_SECRET_ACCESS_KEY: \${{ secrets.R2_SECRET_ACCESS_KEY }}
-          R2_BUCKET_NAME: \${{ secrets.R2_BUCKET_NAME }}
-          AWS_ACCESS_KEY_ID: \${{ secrets.R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: \${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: auto
         run: |
           if [ -z "$R2_ACCOUNT_ID" ] || [ -z "$R2_ACCESS_KEY_ID" ] || [ -z "$R2_SECRET_ACCESS_KEY" ] || [ -z "$R2_BUCKET_NAME" ]; then

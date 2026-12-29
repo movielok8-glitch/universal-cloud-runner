@@ -192,8 +192,9 @@ Authenticated artifact endpoints:
 | GET | `/api/jobs/{job_id}/download` | Generate a private 24-hour signed download URL for the latest R2 artifact |
 | DELETE | `/api/jobs/{job_id}/artifacts/{artifact_id}` | Delete the R2 object and its database record |
 | GET | `/api/jobs/{job_id}/artifacts` | List GitHub Actions artifacts when the workflow artifact fallback is needed |
+| GET | `/api/jobs/{job_id}/artifacts/{artifact_id}/download` | Resolve a short-lived GitHub download URL after verifying the artifact belongs to the linked run |
 
-R2 object keys use `videos/{repository_with_slash_replaced}/{run_id_or_job_id}/{filename}`. Upload, signed URL generation, and deletion reject unsafe object keys. When R2 is not configured, R2 endpoints return HTTP 503; GitHub Actions artifact listing remains available as a fallback. R2 is optional and no bucket or credentials are created automatically.
+R2 object keys use `videos/{owner}/{repository}/{run_id_or_job_id}/{filename}`. Upload, signed URL generation, and deletion reject unsafe object keys. When R2 is not configured, R2 endpoints return HTTP 503; GitHub Actions artifact listing remains available as a fallback. R2 is optional and no bucket or credentials are created automatically.
 
 
 ## Video quality gate and workflow publishing

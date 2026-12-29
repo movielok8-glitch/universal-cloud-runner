@@ -54,5 +54,76 @@ class JobStatusControlTests(unittest.TestCase):
         self.assertIn("Cancelling", ACTIVE_STATUSES)
 
 
+class FakeJobDB:
+    def __init__(self, job, project):
+        self.job = job
+        self.project = project
+        self.commits = 0
+        self.added = []
+
+    def get(self, model, _key):
+        from app.models import Job
+        return self.job if model is Job and self.job is not None else self.project
+
+    def add(self, value):
+        self.added.append(value)
+        if getattr(value, "id", None) is None:
+            value.id = 202
+
+    def commit(self):
+        self.commits += 1
+
+    def refresh(self, _value):
+        pass
+
+
+class JobActionRouteTests(unittest.IsolatedAsyncioTestCase):
+    async def test_cancel_route_marks_job_cancelling_after_provider_accepts(self):
+        from app.models import Job, Project
+        from app.routes import jobs as job_routes
+
+        job = SimpleNamespace(id=7, project_id=3, status="Running", provider_run_id="123",
+                              stage="workflow_running", error=None)
+        project = SimpleNamespace(id=3, repo_full_name="owner/repo")
+        db = FakeJobDB(job, project)
+        with patch.object(job_routes, "get_github_token", return_value="test-token"), \
+             patch.object(job_routes, "cancel_workflow_run", new=AsyncMock()) as cancel:
+            result = await job_routes.cancel_job(7, db)
+        cancel.assert_awaited_once_with("owner/repo", 123, "test-token")
+        self.assertEqual(result.status, "Cancelling")
+        self.assertEqual(result.stage, "cancel_requested")
+        self.assertEqual(db.commits, 1)
+
+    async def test_retry_route_creates_new_job_id_and_dispatches_original_inputs(self):
+        from app.routes import jobs as job_routes
+
+        original = SimpleNamespace(id=7, project_id=3, status="Failed",
+                                   inputs_json={"task": "render", "quality": "high"})
+        project = SimpleNamespace(id=3, repo_full_name="owner/repo",
+                                  workflow_file=".github/workflows/ucr.yml",
+                                  default_branch="main")
+        db = FakeJobDB(original, project)
+        with patch.object(job_routes, "get_github_token", return_value="test-token"), \
+             patch.object(job_routes, "dispatch_workflow", new=AsyncMock()) as dispatch:
+            result = await job_routes.retry_job(7, db)
+        self.assertEqual(result.id, 202)
+        self.assertEqual(result.status, "Queued")
+        self.assertEqual(result.inputs_json, original.inputs_json)
+        dispatch.assert_awaited_once()
+        self.assertEqual(dispatch.await_args.kwargs["inputs"]["ucr_job_id"], "202")
+        self.assertEqual(dispatch.await_args.kwargs["inputs"]["task"], "render")
+
+    async def test_retry_rejects_running_job(self):
+        from fastapi import HTTPException
+        from app.routes import jobs as job_routes
+
+        original = SimpleNamespace(id=7, project_id=3, status="Running", inputs_json={})
+        db = FakeJobDB(original, SimpleNamespace(id=3))
+        with self.assertRaises(HTTPException) as caught:
+            await job_routes.retry_job(7, db)
+        self.assertEqual(caught.exception.status_code, 409)
+
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -20,12 +20,57 @@ permissions:
 jobs:
   runner:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      UCR_JOB_ID: ${{ inputs.ucr_job_id }}
+      OUTPUT_FILE: output/final.mp4
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
     steps:
+      - name: Check out project
+        uses: actions/checkout@v4
+
       - name: Confirm dispatch metadata
         env:
-          UCR_JOB_ID: ${{ inputs.ucr_job_id }}
           TASK_LABEL: ${{ inputs.task }}
         run: |
           echo "Universal Cloud Runner job: $UCR_JOB_ID"
           echo "Task label: $TASK_LABEL"
-          echo "Replace this step with your trusted project workflow steps."
+          echo "Replace the next placeholder with your trusted video-generation steps."
+          mkdir -p output
+
+      # Replace this placeholder with the trusted video-generation steps.
+      # They must write the final MP4 to output/final.mp4 (or update OUTPUT_FILE).
+
+      - name: Install FFmpeg tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes ffmpeg
+
+      - name: Validate final video quality
+        run: |
+          test -f "$OUTPUT_FILE" || { echo "::error::Expected output at $OUTPUT_FILE"; exit 1; }
+          python scripts/validate_video.py "$OUTPUT_FILE"
+
+      - name: Keep a GitHub artifact copy
+        uses: actions/upload-artifact@v4
+        with:
+          name: ucr-job-${{ inputs.ucr_job_id }}-video
+          path: ${{ env.OUTPUT_FILE }}
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload validated video to Cloudflare R2
+        if: ${{ env.R2_ACCOUNT_ID != '' && env.R2_ACCESS_KEY_ID != '' && env.R2_SECRET_ACCESS_KEY != '' && env.R2_BUCKET_NAME != '' }}
+        env:
+          AWS_ACCESS_KEY_ID: ${{ env.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ env.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          python -m pip install --quiet awscli
+          FILE_NAME="$(basename "$OUTPUT_FILE")"
+          aws s3 cp "$OUTPUT_FILE" "s3://$R2_BUCKET_NAME/videos/$GITHUB_REPOSITORY/$GITHUB_RUN_ID/$FILE_NAME" \
+            --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
+          echo "Validated video uploaded to R2."

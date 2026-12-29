@@ -144,3 +144,39 @@ class GitHubDispatchAndStatusProviderTests(unittest.IsolatedAsyncioTestCase):
         with patch("app.providers.github.httpx.AsyncClient", return_value=context):
             with self.assertRaisesRegex(GitHubProviderError, "invalid workflow run record"):
                 await fetch_workflow_run("owner/repo", 9002, "test-token")
+
+
+class WorkflowArtifactProviderTests(unittest.IsolatedAsyncioTestCase):
+    async def test_returns_artifact_metadata(self):
+        from app.providers.github import list_workflow_artifacts
+        response = MagicMock()
+        response.status_code = 200
+        response.json.return_value = {"artifacts": [{
+            "id": 7, "name": "rendered-video.zip", "size_in_bytes": 2048,
+            "expired": False, "created_at": "2026-12-29T10:00:00Z",
+            "expires_at": "2027-01-29T10:00:00Z",
+            "archive_download_url": "https://api.github.com/repos/owner/repo/actions/artifacts/7/zip",
+        }]}
+        client = MagicMock()
+        client.get = AsyncMock(return_value=response)
+        context = MagicMock()
+        context.__aenter__ = AsyncMock(return_value=client)
+        context.__aexit__ = AsyncMock(return_value=None)
+        with patch("app.providers.github.httpx.AsyncClient", return_value=context):
+            result = await list_workflow_artifacts("owner/repo", 9001, "test-token")
+        self.assertEqual(result[0]["name"], "rendered-video.zip")
+        self.assertFalse(result[0]["expired"])
+        client.get.assert_awaited_once()
+
+    async def test_rejects_artifact_api_error(self):
+        from app.providers.github import list_workflow_artifacts
+        response = MagicMock()
+        response.status_code = 403
+        client = MagicMock()
+        client.get = AsyncMock(return_value=response)
+        context = MagicMock()
+        context.__aenter__ = AsyncMock(return_value=client)
+        context.__aexit__ = AsyncMock(return_value=None)
+        with patch("app.providers.github.httpx.AsyncClient", return_value=context):
+            with self.assertRaisesRegex(GitHubProviderError, "HTTP 403"):
+                await list_workflow_artifacts("owner/repo", 9001, "test-token")

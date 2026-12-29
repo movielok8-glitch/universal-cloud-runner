@@ -31,6 +31,17 @@ jobs:
       - name: Build backend Docker image
         run: docker build -f backend/Dockerfile -t universal-cloud-runner-api:ci .
 
+      - name: Verify Alembic migration on temporary SQLite database
+        working-directory: backend
+        env:
+          DATABASE_URL: sqlite:///./ucr_migration_ci.db
+          JWT_SECRET: 0123456789abcdef0123456789abcdef
+          FERNET_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          ADMIN_PASSWORD_HASH: unused-ci-placeholder
+        run: |
+          alembic upgrade head
+          alembic current
+
       - name: Run Phase 1 smoke tests
         working-directory: backend
         env:

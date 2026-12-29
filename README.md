@@ -203,3 +203,13 @@ The starter workflow expects the final video at output/final.mp4. Copy both temp
 Before publishing, the workflow runs FFprobe validation and fails closed unless the file is readable, exactly 1080x1920 at 30 FPS, encoded as H.264 or HEVC, contains an audio stream, and has a positive duration. A seven-day GitHub Actions artifact copy is retained as a fallback. If all four R2 secrets (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME) are configured in the target repository, the validated MP4 is also uploaded directly to videos/{repository}/{workflow_run_id}/final.mp4.
 
 The dashboard authenticated download API can resolve this deterministic R2 key after the job poller links the completed workflow run. R2 credentials must be stored as GitHub Actions secrets and backend environment variables; never commit them. The template still contains a generation placeholder: a real project-specific generation step must be added before it can produce a video.
+
+
+## Job cancellation and retry
+
+The authenticated job API supports:
+
+- POST /api/jobs/{job_id}/cancel: requests cancellation of the exact linked GitHub Actions run. The job remains in Cancelling while the poller waits for GitHub's terminal result, then becomes Cancelled when GitHub confirms the cancellation.
+- POST /api/jobs/{job_id}/retry: allowed only for Failed or Cancelled jobs. It creates a new job record and dispatches a new workflow using the original trusted inputs and a new unique UCR job ID. The original job history is preserved.
+
+The dashboard exposes Cancel for linked queued/running jobs and Retry for failed/cancelled jobs. A queued job that has not yet been discovered/linked cannot be cancelled from the dashboard; use Find run first so the API can verify the exact provider run.

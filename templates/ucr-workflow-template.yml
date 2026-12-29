@@ -1,0 +1,31 @@
+name: Universal Cloud Runner Job
+run-name: UCR Job #${{ inputs.ucr_job_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      ucr_job_id:
+        description: Universal Cloud Runner job ID (required for automatic discovery)
+        required: true
+        type: string
+      task:
+        description: Optional task label
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  runner:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirm dispatch metadata
+        env:
+          UCR_JOB_ID: ${{ inputs.ucr_job_id }}
+          TASK_LABEL: ${{ inputs.task }}
+        run: |
+          echo "Universal Cloud Runner job: $UCR_JOB_ID"
+          echo "Task label: $TASK_LABEL"
+          echo "Replace this step with your trusted project workflow steps."

@@ -151,29 +151,23 @@ For a production frontend hosted separately, set `VITE_API_URL` to the public HT
 The frontend build is checked by `.github/workflows/frontend-build.yml`. The API still needs a persistent host; the dashboard source code alone does not deploy either service.
 
 
-## Free deployment preview (Render)
 
-The repository includes a Render Blueprint at `render.yaml` for a free-tier prototype:
-- FastAPI API as a Docker web service.
-- React/Vite dashboard as a static site.
-- Neon remains the external PostgreSQL database; Render's expiring free Postgres is not used.
+## Netlify deployment (dashboard)
 
-Before deploying, review the Blueprint service names and the matching API/CORS URLs in `render.yaml`. Render's free web service sleeps after 15 minutes without inbound traffic and can take about a minute to wake. The in-process status poller therefore pauses while the API is asleep; automatic status updates resume when the API wakes. This is suitable for testing, not reliable always-on production operation.
+The React + Vite dashboard is configured for Netlify in the repository-root `netlify.toml`:
+- Base directory: `frontend`
+- Build command: `npm install && npm run build`
+- Publish directory: `dist`
+- SPA route fallback: all app routes serve `index.html`
 
-To deploy, open the Render dashboard, choose **New → Blueprint**, connect this repository, and review the two services. During initial setup, provide these values only in Render's secret prompts:
-- `DATABASE_URL`: Neon PostgreSQL connection URL (use the direct connection URL).
-- `ADMIN_PASSWORD_HASH`: bcrypt hash of a strong admin password.
+To deploy the dashboard:
+1. Open Netlify and choose **Add new project → Import an existing project**.
+2. Connect GitHub and select `movielok8-glitch/universal-cloud-runner`.
+3. Confirm the build settings are read from `netlify.toml`, then deploy.
+4. After the API has a public HTTPS URL, add `VITE_API_URL` in the Netlify site's environment variables using that API origin, then trigger a new deploy.
 
-The Blueprint generates `JWT_SECRET`. You must provide a valid `FERNET_KEY` in Render's secret prompt; it is intentionally not generated as arbitrary text because Fernet requires a specific key format. Generate one in a trusted Python environment with `cryptography` installed:
-```bash
-python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'
-```
-Paste that output directly into Render's `FERNET_KEY` secret field. Do not put secret values in GitHub files, commit messages, screenshots, or chat. Keep the Neon URL private. The backend listens on Render's `PORT` environment variable and exposes `/health`.
+**Important architecture note:** Netlify's static-site deployment publishes the frontend only. This repository's API is a Python FastAPI application with a long-running job-status poller; it is not deployed by the static Netlify build. The API still needs a compatible persistent backend host, and its `ALLOWED_ORIGINS` must include the exact Netlify site origin. Do not set `VITE_API_URL` to a guessed URL. The API host and URL must be verified before the dashboard's login and workflow controls can work.
 
-For a local bcrypt hash, run this in a trusted Python environment with backend requirements installed:
-```bash
-python -c 'from passlib.context import CryptContext; print(CryptContext(schemes=["bcrypt"]).hash(input("Admin password: ")))'
-```
-Enter the generated hash directly in Render's `ADMIN_PASSWORD_HASH` secret field. Do not share the password or hash in chat.
+Neon remains the PostgreSQL database. Keep `DATABASE_URL`, `JWT_SECRET`, `ADMIN_PASSWORD_HASH`, `FERNET_KEY`, and the GitHub PAT on the backend only; never add them to Netlify's frontend environment variables. Only `VITE_API_URL` is appropriate as a frontend build variable.
 
-Render free web services sleep after idle time and may restart; local container files are ephemeral. Persistent application data belongs in Neon, not the container filesystem.
+Netlify's Vite guidance uses a build command and `dist` publish directory, and single-page apps need a fallback rewrite for deep links. See the [Netlify Vite guide](https://docs.netlify.com/build/frameworks/framework-setup-guides/vite/) and [SPA configuration](https://docs.netlify.com/build/configure-builds/javascript-spas/).

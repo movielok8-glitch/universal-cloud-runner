@@ -5,6 +5,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.database import Base, engine
 from app.routes.auth import router as auth_router
+from app.routes.projects import router as projects_router
+from app.routes.settings import router as settings_router
 
 
 async def polling_placeholder() -> None:
@@ -37,6 +39,8 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type"],
 )
 app.include_router(auth_router)
+app.include_router(projects_router)
+app.include_router(settings_router)
 
 
 @app.get("/health")

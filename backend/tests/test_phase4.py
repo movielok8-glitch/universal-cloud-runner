@@ -9,6 +9,8 @@ from app.security import create_access_token, set_github_token
 
 
 class JobStatusSyncTests(unittest.TestCase):
+    project_counter = 0
+
     @classmethod
     def setUpClass(cls):
         cls.context = TestClient(app)
@@ -20,11 +22,13 @@ class JobStatusSyncTests(unittest.TestCase):
         cls.context.__exit__(None, None, None)
 
     def make_job(self):
+        type(self).project_counter += 1
+        repo_name = f"phase4-test/sync-project-{type(self).project_counter}"
         with SessionLocal() as db:
             set_github_token(db, "ghp_" + "q" * 36)
             project = Project(
                 name="Phase 4 Sync Test",
-                repo_full_name="phase4-test/sync-project",
+                repo_full_name=repo_name,
                 default_branch="main",
                 workflow_file=".github/workflows/run.yml",
             )

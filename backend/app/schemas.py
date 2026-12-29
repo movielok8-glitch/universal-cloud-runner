@@ -44,3 +44,7 @@ class JobResponse(BaseModel):
 
 class GitHubTokenRequest(BaseModel):
     token: str = Field(min_length=20, max_length=500)
+
+
+class JobSyncRequest(BaseModel):
+    run_id: int = Field(gt=0)

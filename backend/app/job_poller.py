@@ -15,7 +15,7 @@ from app.routes.jobs import _apply_workflow_status
 from app.security import get_github_token
 
 logger = logging.getLogger(__name__)
-ACTIVE_STATUSES = ("Dispatching", "Queued", "Running")
+ACTIVE_STATUSES = ("Dispatching", "Queued", "Running", "Cancelling")
 MAX_JOBS_PER_CYCLE = 25
 
 

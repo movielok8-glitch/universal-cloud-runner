@@ -149,3 +149,27 @@ VITE_API_URL=http://localhost:8000 npm run dev
 For a production frontend hosted separately, set `VITE_API_URL` to the public HTTPS API origin at build time and set backend `ALLOWED_ORIGINS` to the exact frontend origin. Never put database URLs, JWT signing secrets, Fernet keys, or GitHub PATs in frontend environment variables. The frontend only receives the short-lived admin JWT and sends the GitHub PAT directly to the encrypted backend endpoint.
 
 The frontend build is checked by `.github/workflows/frontend-build.yml`. The API still needs a persistent host; the dashboard source code alone does not deploy either service.
+
+
+## Free deployment preview (Render)
+
+The repository includes a Render Blueprint at `render.yaml` for a free-tier prototype:
+- FastAPI API as a Docker web service.
+- React/Vite dashboard as a static site.
+- Neon remains the external PostgreSQL database; Render's expiring free Postgres is not used.
+
+Before deploying, review the Blueprint service names and the matching API/CORS URLs in `render.yaml`. Render's free web service sleeps after 15 minutes without inbound traffic and can take about a minute to wake. The in-process status poller therefore pauses while the API is asleep; automatic status updates resume when the API wakes. This is suitable for testing, not reliable always-on production operation.
+
+To deploy, open the Render dashboard, choose **New → Blueprint**, connect this repository, and review the two services. During initial setup, provide these values only in Render's secret prompts:
+- `DATABASE_URL`: Neon PostgreSQL connection URL (use the direct connection URL).
+- `ADMIN_PASSWORD_HASH`: bcrypt hash of a strong admin password.
+
+The Blueprint generates `JWT_SECRET` and `FERNET_KEY` automatically. Do not put secret values in GitHub files, commit messages, screenshots, or chat. Keep the Neon URL private. The backend listens on Render's `PORT` environment variable and exposes `/health`.
+
+For a local bcrypt hash, run this in a trusted Python environment with backend requirements installed:
+```bash
+python -c 'from passlib.context import CryptContext; print(CryptContext(schemes=["bcrypt"]).hash(input("Admin password: ")))'
+```
+Enter the generated hash directly in Render's `ADMIN_PASSWORD_HASH` secret field. Do not share the password or hash in chat.
+
+Render free web services sleep after idle time and may restart; local container files are ephemeral. Persistent application data belongs in Neon, not the container filesystem.

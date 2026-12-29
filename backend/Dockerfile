@@ -10,6 +10,8 @@ RUN python -m pip install --no-cache-dir --upgrade pip \
     && python -m pip install --no-cache-dir -r /app/requirements.txt
 
 COPY backend/app /app/backend/app
+COPY backend/alembic /app/backend/alembic
+COPY backend/alembic.ini /app/backend/alembic.ini
 WORKDIR /app/backend
 
 RUN useradd --create-home --uid 10001 ucr \

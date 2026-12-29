@@ -194,3 +194,12 @@ Authenticated artifact endpoints:
 | GET | `/api/jobs/{job_id}/artifacts` | List GitHub Actions artifacts when the workflow artifact fallback is needed |
 
 R2 object keys use `videos/{repository_with_slash_replaced}/{run_id_or_job_id}/{filename}`. Upload, signed URL generation, and deletion reject unsafe object keys. When R2 is not configured, R2 endpoints return HTTP 503; GitHub Actions artifact listing remains available as a fallback. R2 is optional and no bucket or credentials are created automatically.
+
+
+## Video quality gate and workflow publishing
+
+The starter workflow expects the final video at output/final.mp4. Copy both templates/ucr-workflow-template.yml and scripts/validate_video.py into the target repository, preserving the validator path as scripts/validate_video.py. Replace the marked placeholder with trusted generation steps that write the final MP4 to that output path.
+
+Before publishing, the workflow runs FFprobe validation and fails closed unless the file is readable, exactly 1080x1920 at 30 FPS, encoded as H.264 or HEVC, contains an audio stream, and has a positive duration. A seven-day GitHub Actions artifact copy is retained as a fallback. If all four R2 secrets (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME) are configured in the target repository, the validated MP4 is also uploaded directly to videos/{repository}/{workflow_run_id}/final.mp4.
+
+The dashboard authenticated download API can resolve this deterministic R2 key after the job poller links the completed workflow run. R2 credentials must be stored as GitHub Actions secrets and backend environment variables; never commit them. The template still contains a generation placeholder: a real project-specific generation step must be added before it can produce a video.

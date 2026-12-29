@@ -87,6 +87,11 @@ jobs:
         run: |
           export ADMIN_PASSWORD_HASH="$(python -c 'from passlib.context import CryptContext; print(CryptContext(schemes=["bcrypt"]).hash("phase-one-test-password"))')"
           python -m unittest discover -s tests -p "test_phase5.py" -v
+
+      - name: Run GitHub provider discovery tests
+        working-directory: backend
+        run: python -m unittest discover -s tests -p "test_github_provider.py" -v
+
       - name: Start API and verify with curl
         working-directory: backend
         env:
